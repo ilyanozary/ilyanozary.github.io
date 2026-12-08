@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Why HTTP 200 Doesn’t Mean the Data Is There | Ilya Nozary</title>
+<meta name="description" content="Debug JavaScript-rendered pages with a raw HTML versus rendered DOM comparison and a reproducible Python and Playwright demo."><meta name="theme-color" content="#0e1514"><link rel="canonical" href="https://ilyanozary.github.io/http-200-empty-html.html">
+<meta property="og:type" content="article"><meta property="og:title" content="Why HTTP 200 Doesn’t Mean the Data Is There"><meta property="og:description" content="Debug JavaScript-rendered pages with a raw HTML versus rendered DOM comparison and a reproducible Python and Playwright demo."><meta property="og:url" content="https://ilyanozary.github.io/http-200-empty-html.html"><meta property="og:site_name" content="Ilya Nozary"><meta property="og:image" content="https://ilyanozary.github.io/ilya-nozary-social.jpg"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/mark.svg" type="image/svg+xml"><link rel="stylesheet" href="/site.css">
+<style>.note{max-width:76ch}.note h2{margin-top:2.5rem}.note pre{max-width:100%;overflow:auto}.note .note-meta{color:inherit;opacity:.76}.note .facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:1rem;margin:1.75rem 0}.note .facts div{padding:1rem;border:1px solid #536b62;border-radius:.75rem}.note .facts dt{font-size:.875rem}.note .facts dd{font-weight:700;font-size:1.3rem;margin:0}</style>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"Why HTTP 200 Doesn’t Mean the Data Is There","description":"Debug JavaScript-rendered pages with a raw HTML versus rendered DOM comparison and a reproducible Python and Playwright demo.","mainEntityOfPage":"https://ilyanozary.github.io/http-200-empty-html.html","url":"https://ilyanozary.github.io/http-200-empty-html.html","inLanguage":"en","datePublished":"2026-12-08","author":{"@type":"Person","@id":"https://ilyanozary.github.io/#ilya-nozary","name":"Ilya Nozary","url":"https://ilyanozary.github.io/"},"image":"https://ilyanozary.github.io/ilya-nozary-social.jpg"}</script><script defer src="/analytics-config.js"></script><script defer src="/analytics.js"></script></head><body>
+<a class="skip" href="#content">Skip to content</a>
+<header class="sitehead"><div class="wrap"><a class="brand" href="/"><span class="monogram" aria-hidden="true">IN</span>Ilya Nozary</a><nav class="nav" aria-label="Main"><a href="/#work">Work</a><a href="/#experience">Experience</a><a href="/#engineering-notes">Notes</a><a href="/#about">About</a><a href="https://www.linkedin.com/in/ilya-nozary/">LinkedIn</a></nav></div></header>
+<main class="wrap case note" id="content"><a href="/#engineering-notes" class="back">Engineering Notes</a>
+<article><p class="eyebrow">Engineering Notes · Python &amp; Playwright</p>
+<h1>Why HTTP 200 Doesn’t Mean the Data Is There</h1>
+<p class="note-meta">By <a href="/">Ilya Nozary</a> · <time datetime="2026-12-08">December 8, 2026</time></p>
+<p class="subhead">If a request returns 200 but your selector finds nothing, compare the response HTML with the rendered DOM before changing your selectors.</p>
+<h2>What I saw on a real storefront</h2>
+<p>While investigating the Digikala homepage, I counted product links first in the initial response HTML and then in the browser DOM after JavaScript ran.</p>
+<dl class="facts"><div><dt>Initial response HTML · HTTP 200</dt><dd>0 product links</dd></div><div><dt>Rendered browser DOM</dt><dd>20 product links</dd></div></dl>
+<p>That was one homepage observation, not a coverage claim or a live test of the released scraper. It showed me where to look: the links were present in the browser DOM but not in the markup my HTTP client received. The count can change. To reproduce the behavior, use the local fixture below rather than the live storefront.</p>
+<h2>Reproduce it on localhost</h2>
+<p>With Python 3.10+ and Git, clone the tagged <a href="https://github.com/ilyanozary/permitted-scraper/releases/tag/v0.5.0">Permitted Scraper release</a>. The commands below use a Unix-style shell. The fixture starts with an empty <code>&lt;main id="catalog"&gt;</code>, fetches a same-origin JSON file, adds two fictional products, then sets <code>data-ready="true"</code>.</p>
+<pre class="terminal" role="region" aria-label="Code example" tabindex="0"><code>git clone --branch v0.5.0 --depth 1 https://github.com/ilyanozary/permitted-scraper.git
+cd permitted-scraper
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -e .
+python -m playwright install chromium
+python examples/demo_server.py</code></pre>
+<p>From the same directory in another terminal, check the raw response and then extract the rendered cards:</p>
+<pre class="terminal" role="region" aria-label="Code example" tabindex="0"><code>source .venv/bin/activate
+python -c 'from urllib.request import urlopen; r = urlopen(&quot;http://127.0.0.1:8765/catalog&quot;); print(r.status, r.read().count(b&quot;&lt;article&quot;))'
+permitted-scraper http://127.0.0.1:8765/catalog \
+  --allow-origin http://127.0.0.1:8765 --allow-loopback \
+  --schema examples/live.schema.json --format csv</code></pre>
+<p>The raw check prints <code>200 0</code> (HTTP status and initial article tags). The rendered extraction finds two rows: <strong>Field Notebook</strong> and <strong>Mechanical Pencil</strong>. Loopback access is enabled only for this local demo.</p>
+<h2>Wait for the data, not a timer</h2>
+<p>The demo’s <a href="https://github.com/ilyanozary/permitted-scraper/blob/v0.5.0/examples/live.schema.json">schema</a> waits for <code>#catalog[data-ready='true']</code>. That marker is set only after the cards have been added. On a page you control, use an explicit success or empty-state signal so an empty result is distinguishable from a timeout. If the rows are already in the initial HTML, a browser may be unnecessary.</p>
+<p>Only collect pages you own or are authorized to use. The project keeps browser requests to an explicit origin and stops on denial or throttling rather than bypassing site controls.</p>
+<p><a class="arrowlink" href="/permitted-scraper.html">See the Permitted Scraper case study and recorded demo output</a></p>
+</article></main>
+<footer class="foot"><div class="wrap"><small>Ilya Nozary <span lang="fa" dir="rtl">· ایلیا نوذری</span></small><nav class="nav" aria-label="Elsewhere"><a href="https://github.com/ilyanozary">GitHub</a><a href="https://www.linkedin.com/in/ilya-nozary/">LinkedIn</a><a href="https://www.agensi.io/creators/ilya-nozary">Agensi</a><a href="/privacy.html">Privacy</a></nav></div></footer></body></html>
+
